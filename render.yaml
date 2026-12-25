@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: cant-say-umm
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: STATIC_DIR
+        value: /app/dist

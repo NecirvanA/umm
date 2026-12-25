@@ -1,0 +1,312 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Bell, Volume2, VolumeX } from 'lucide-react';
+import { sound } from './audio';
+import {
+  GameSocket,
+  getHostServerInfo,
+  getSavedAddress,
+  getSavedName,
+  getSavedToken,
+  isTauriApp,
+  normalizeWsUrl,
+  saveAddress,
+  saveName,
+  saveToken,
+  startHostServer,
+} from './net';
+import { GameEvent, RoomView, ServerInfo, ServerMessage } from './types';
+import { LandingScreen } from './components/LandingScreen';
+import { LobbyScreen } from './components/LobbyScreen';
+import { RuleDraftScreen } from './components/RuleDraftScreen';
+import { GameScreen } from './components/GameScreen';
+import { TurnSummaryModal } from './components/TurnSummaryModal';
+import { WinnerScreen } from './components/WinnerScreen';
+
+export const App: React.FC = () => {
+  const [room, setRoom] = useState<RoomView | null>(null);
+  const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<GameEvent | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [shakeKey, setShakeKey] = useState(0);
+
+  const initialRoomCode =
+    typeof window !== 'undefined'
+      ? (new URLSearchParams(window.location.search).get('room') || '')
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, '')
+          .slice(0, 4)
+      : '';
+
+  const socketRef = useRef<GameSocket | null>(null);
+  const lastEventIdRef = useRef<number>(0);
+  const lastTickSecRef = useRef<number>(999);
+  const bannerTimerRef = useRef<number | null>(null);
+
+  const showError = useCallback((msg: string) => {
+    setError(msg);
+    window.setTimeout(() => {
+      setError((prev) => (prev === msg ? null : prev));
+    }, 3600);
+  }, []);
+
+  const handleServerEvent = useCallback((nextRoom: RoomView) => {
+    // Countdown tick sounds during last 10s
+    if (nextRoom.phase === 'turn_active') {
+      const secs = Math.ceil(nextRoom.remainingMs / 1000);
+      if (secs <= 10 && secs > 0 && secs < lastTickSecRef.current) {
+        sound.playTick(secs <= 3);
+      }
+      lastTickSecRef.current = secs;
+    } else {
+      lastTickSecRef.current = 999;
+    }
+
+    const ev = nextRoom.lastEvent;
+    if (ev && ev.id !== lastEventIdRef.current) {
+      lastEventIdRef.current = ev.id;
+      if (ev.kind === 'bell') {
+        sound.playBell();
+        setShakeKey((k) => k + 1);
+      } else if (ev.kind === 'correct') {
+        sound.playCorrect();
+      } else if (ev.kind === 'skip') {
+        sound.playSkip();
+      } else if (ev.kind === 'rule_unlocked') {
+        sound.playRuleUnlock();
+      } else if (ev.kind === 'turn_start') {
+        sound.playTurnStart();
+      } else if (ev.kind === 'turn_end') {
+        sound.playTimeUp();
+      } else if (ev.kind === 'winner') {
+        sound.playWinner();
+      }
+
+      if (ev.kind !== 'info') {
+        setBanner(ev);
+        if (bannerTimerRef.current !== null) {
+          clearTimeout(bannerTimerRef.current);
+        }
+        bannerTimerRef.current = window.setTimeout(() => {
+          setBanner(null);
+        }, ev.kind === 'rule_unlocked' ? 3200 : 2100);
+      }
+    }
+  }, []);
+
+  const createSocket = useCallback(() => {
+    if (socketRef.current) {
+      socketRef.current.close();
+    }
+    const sock = new GameSocket(
+      (msg: ServerMessage) => {
+        if (msg.type === 'joined') {
+          saveToken(msg.sessionToken);
+          setBusy(false);
+        } else if (msg.type === 'state') {
+          handleServerEvent(msg.room);
+          setRoom(msg.room);
+          setBusy(false);
+        } else if (msg.type === 'error') {
+          showError(msg.message);
+          setBusy(false);
+        }
+      },
+      (status) => {
+        if (status === 'closed') {
+          setRoom((curr) => {
+            if (curr) showError('Disconnected from server.');
+            return null;
+          });
+          setBusy(false);
+        }
+      }
+    );
+    socketRef.current = sock;
+    return sock;
+  }, [handleServerEvent, showError]);
+
+  useEffect(() => {
+    // Load server info if opened from the embedded web server
+    if (!isTauriApp()) {
+      getHostServerInfo()
+        .then((info) => {
+          if (info) setServerInfo(info);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      socketRef.current?.close();
+      if (bannerTimerRef.current !== null) clearTimeout(bannerTimerRef.current);
+    };
+  }, []);
+
+  const handleHost = async (name: string, port: number) => {
+    sound.unlock();
+    saveName(name);
+    setBusy(true);
+    try {
+      let wsUrl: string;
+      if (isTauriApp()) {
+        const info = await startHostServer(port);
+        if (info) {
+          setServerInfo(info);
+          wsUrl = `ws://127.0.0.1:${info.port}/ws`;
+        } else {
+          wsUrl = `ws://127.0.0.1:${port}/ws`;
+        }
+      } else {
+        wsUrl = normalizeWsUrl('');
+        getHostServerInfo()
+          .then((info) => {
+            if (info) setServerInfo(info);
+          })
+          .catch(() => {});
+      }
+
+      const sock = createSocket();
+      await sock.connect(wsUrl);
+      sock.send({
+        type: 'create_room',
+        name,
+        sessionToken: getSavedToken() || undefined,
+      });
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  const handleJoin = async (name: string, address: string, code: string) => {
+    sound.unlock();
+    saveName(name);
+    if (address) saveAddress(address);
+    setBusy(true);
+    try {
+      const wsUrl = normalizeWsUrl(address);
+      const sock = createSocket();
+      await sock.connect(wsUrl);
+      sock.send({
+        type: 'join_room',
+        code,
+        name,
+        sessionToken: getSavedToken() || undefined,
+      });
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  const sendAction = useCallback((payload: Record<string, unknown>) => {
+    sound.unlock();
+    socketRef.current?.send(payload);
+  }, []);
+
+  const handleLeave = () => {
+    socketRef.current?.close();
+    socketRef.current = null;
+    setRoom(null);
+    setBanner(null);
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    sound.muted = next;
+  };
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand-mini">
+          <div className="brand-badge">
+            <Bell size={18} color="#f03e82" strokeWidth={2.8} />
+          </div>
+          <span>CAN&apos;T SAY UMM!</span>
+        </div>
+
+        <div className="topbar-right">
+          {room && (
+            <>
+              <span className="pill pill-code">{room.code}</span>
+              <span
+                className={`pill ${
+                  room.youTeam === 'pink' ? 'pill-pink' : 'pill-slate'
+                }`}
+              >
+                {room.youTeam === 'pink' ? 'Pink Team' : 'Slate Team'}
+              </span>
+            </>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-icon"
+            onClick={toggleMute}
+            title={muted ? 'Unmute sounds' : 'Mute sounds'}
+          >
+            {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+          </button>
+        </div>
+      </header>
+
+      {banner && (
+        <div key={banner.id} className={`event-banner ${banner.kind}`}>
+          <div className="event-banner-title">{banner.title}</div>
+          {banner.subtitle && (
+            <div className="event-banner-sub">{banner.subtitle}</div>
+          )}
+        </div>
+      )}
+
+      {!room && (
+        <LandingScreen
+          initialName={getSavedName()}
+          initialAddress={getSavedAddress()}
+          initialCode={initialRoomCode}
+          busy={busy}
+          onHost={handleHost}
+          onJoin={handleJoin}
+        />
+      )}
+
+      {room && room.phase === 'lobby' && (
+        <LobbyScreen
+          room={room}
+          serverInfo={serverInfo}
+          onAction={sendAction}
+          onLeave={handleLeave}
+        />
+      )}
+
+      {room && room.phase === 'rule_draft' && (
+        <RuleDraftScreen room={room} onAction={sendAction} />
+      )}
+
+      {room &&
+        (room.phase === 'turn_ready' ||
+          room.phase === 'turn_active' ||
+          room.phase === 'turn_summary') && (
+          <>
+            <GameScreen
+              room={room}
+              shakeKey={shakeKey}
+              onAction={sendAction}
+            />
+            {room.phase === 'turn_summary' && (
+              <TurnSummaryModal room={room} onAction={sendAction} />
+            )}
+          </>
+        )}
+
+      {room && room.phase === 'game_over' && (
+        <WinnerScreen room={room} onAction={sendAction} />
+      )}
+
+      {error && <div className="error-toast">{error}</div>}
+    </div>
+  );
+};
+
+export default App;

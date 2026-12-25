@@ -1,0 +1,46 @@
+[package]
+name = "cant-say-umm"
+version = "0.1.0"
+description = "Cross-platform multiplayer party game inspired by You Can't Say Umm"
+authors = ["umm"]
+edition = "2021"
+default-run = "cant-say-umm"
+
+[lib]
+name = "cant_say_umm_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "cant-say-umm"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[[bin]]
+name = "umm-server"
+path = "src/bin/server.rs"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:tauri", "dep:tauri-build"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [], optional = true }
+
+[dependencies]
+tauri = { version = "2", features = [], optional = true }
+axum = { version = "0.7", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.8"
+tower-http = { version = "0.6", features = ["cors", "fs"] }
+local-ip-address = "0.6"
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
