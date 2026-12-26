@@ -55,6 +55,10 @@ pub struct GameSettings {
     pub opponents_see_card: bool,
     pub finish_round: bool,
     pub bell_cooldown_ms: u64,
+    #[serde(default)]
+    pub allow_same_ip: bool,
+    #[serde(default)]
+    pub lock_room: bool,
 }
 
 impl Default for GameSettings {
@@ -65,6 +69,8 @@ impl Default for GameSettings {
             opponents_see_card: true,
             finish_round: false,
             bell_cooldown_ms: 1400,
+            allow_same_ip: false,
+            lock_room: false,
         }
     }
 }
@@ -92,6 +98,116 @@ pub struct PlayerStats {
     pub skips: u32,
 }
 
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+        )
+}
+
+pub fn clean_display_name(raw: &str) -> String {
+    let stripped: String = raw
+        .chars()
+        .map(|c| if is_invisible_or_control(c) { ' ' } else { c })
+        .collect();
+    stripped
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(24)
+        .collect()
+}
+
+pub fn normalize_name(name: &str) -> String {
+    clean_display_name(name).to_lowercase()
+}
+
+fn clean_id(opt: Option<String>, max_len: usize) -> Option<String> {
+    let s = opt?.trim().to_string();
+    if s.is_empty() || s.len() > max_len {
+        return None;
+    }
+    Some(s)
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ClientIdentity {
+    pub session_token: Option<String>,
+    pub device_id: Option<String>,
+    pub cookie_id: Option<String>,
+    pub fingerprint: Option<String>,
+    pub client_ip: Option<String>,
+}
+
+impl ClientIdentity {
+    pub fn sanitized(self) -> Self {
+        Self {
+            session_token: clean_id(self.session_token, 128),
+            device_id: clean_id(self.device_id, 128),
+            cookie_id: clean_id(self.cookie_id, 128),
+            fingerprint: clean_id(self.fingerprint, 128),
+            client_ip: clean_id(self.client_ip, 64),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BannedIdentity {
+    pub session_token: String,
+    pub device_id: Option<String>,
+    pub cookie_id: Option<String>,
+    pub fingerprint: Option<String>,
+    pub client_ip: Option<String>,
+}
+
+impl BannedIdentity {
+    fn matches(&self, id: &ClientIdentity, strict: bool) -> bool {
+        if let Some(ref t) = id.session_token {
+            if t == &self.session_token {
+                return true;
+            }
+        }
+        if let (Some(ref a), Some(ref b)) = (&id.cookie_id, &self.cookie_id) {
+            if a == b {
+                return true;
+            }
+        }
+        if let (Some(ref a), Some(ref b)) = (&id.device_id, &self.device_id) {
+            if a == b {
+                return true;
+            }
+        }
+        if strict {
+            if let (Some(ref a), Some(ref b)) = (&id.client_ip, &self.client_ip) {
+                if a == b {
+                    return true;
+                }
+            }
+            if let (Some(ref a), Some(ref b)) = (&id.fingerprint, &self.fingerprint) {
+                if a == b {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Player {
     pub id: String,
@@ -100,6 +216,10 @@ pub struct Player {
     pub connected: bool,
     pub is_host: bool,
     pub session_token: String,
+    pub device_id: Option<String>,
+    pub cookie_id: Option<String>,
+    pub fingerprint: Option<String>,
+    pub client_ip: Option<String>,
     pub stats: PlayerStats,
 }
 
@@ -196,6 +316,7 @@ pub struct GameRoom {
     pub phase: Phase,
     pub settings: GameSettings,
     pub players: Vec<Player>,
+    pub banned: Vec<BannedIdentity>,
     pub teams: HashMap<TeamId, TeamState>,
     pub active_team: TeamId,
     pub current_describer_id: Option<String>,
@@ -231,6 +352,7 @@ impl GameRoom {
             phase: Phase::Lobby,
             settings: GameSettings::default(),
             players: Vec::new(),
+            banned: Vec::new(),
             teams,
             active_team: TeamId::Pink,
             current_describer_id: None,
@@ -306,22 +428,124 @@ impl GameRoom {
         &mut self,
         name: String,
         preferred_team: Option<TeamId>,
-        session_token: Option<String>,
-    ) -> Result<(String, String), String> {
-        let clean_name = name.trim().chars().take(24).collect::<String>();
+        identity: ClientIdentity,
+    ) -> Result<(String, String, bool), String> {
+        let clean_name = clean_display_name(&name);
         if clean_name.is_empty() {
             return Err("Please enter a display name.".to_string());
         }
+        let id_info = identity.sanitized();
+        let strict = !self.settings.allow_same_ip;
 
-        // Reconnect existing player by session token
-        if let Some(token) = session_token {
-            if let Some(player) = self.players.iter_mut().find(|p| p.session_token == token) {
-                player.connected = true;
-                if !clean_name.is_empty() {
-                    player.name = clean_name;
+        // 1. Reconnect existing player by session token (never overwrite host-assigned name!)
+        if let Some(ref token) = id_info.session_token {
+            if let Some(player) = self.players.iter_mut().find(|p| &p.session_token == token) {
+                if let (Some(ref existing), Some(ref incoming)) = (&player.cookie_id, &id_info.cookie_id) {
+                    if existing != incoming {
+                        return Err("This session belongs to another browser.".to_string());
+                    }
                 }
-                return Ok((player.id.clone(), player.session_token.clone()));
+                if let (Some(ref existing), Some(ref incoming)) = (&player.device_id, &id_info.device_id) {
+                    if existing != incoming {
+                        return Err("This session belongs to another device.".to_string());
+                    }
+                }
+                player.connected = true;
+                if player.cookie_id.is_none() {
+                    player.cookie_id = id_info.cookie_id.clone();
+                }
+                if player.device_id.is_none() {
+                    player.device_id = id_info.device_id.clone();
+                }
+                if player.fingerprint.is_none() {
+                    player.fingerprint = id_info.fingerprint.clone();
+                }
+                if id_info.client_ip.is_some() {
+                    player.client_ip = id_info.client_ip.clone();
+                }
+                return Ok((player.id.clone(), player.session_token.clone(), true));
             }
+        }
+
+        // 2. Enforce kick bans
+        if self.banned.iter().any(|b| b.matches(&id_info, strict)) {
+            return Err("You were removed from this room by the host and cannot rejoin.".to_string());
+        }
+
+        // 3. Reclaim a disconnected seat by strong device identity (HttpOnly cookie or persistent device ID)
+        if let Some(player) = self.players.iter_mut().find(|p| {
+            !p.connected
+                && ((id_info.cookie_id.is_some() && p.cookie_id == id_info.cookie_id)
+                    || (id_info.device_id.is_some() && p.device_id == id_info.device_id))
+        }) {
+            player.connected = true;
+            if player.cookie_id.is_none() {
+                player.cookie_id = id_info.cookie_id.clone();
+            }
+            if player.device_id.is_none() {
+                player.device_id = id_info.device_id.clone();
+            }
+            if player.fingerprint.is_none() {
+                player.fingerprint = id_info.fingerprint.clone();
+            }
+            if id_info.client_ip.is_some() {
+                player.client_ip = id_info.client_ip.clone();
+            }
+            return Ok((player.id.clone(), player.session_token.clone(), true));
+        }
+
+        // 4. Respect host room lock for brand-new players
+        if self.settings.lock_room {
+            return Err("This room is locked by the host.".to_string());
+        }
+
+        // 5. Block duplicate joins from the same browser, device, or (in strict mode) network / fingerprint
+        if let Some(existing) = self.players.iter().find(|p| {
+            id_info.cookie_id.is_some() && p.cookie_id == id_info.cookie_id
+        }) {
+            return Err(format!(
+                "You are already in this room as '{}'.",
+                existing.name
+            ));
+        }
+        if let Some(existing) = self.players.iter().find(|p| {
+            id_info.device_id.is_some() && p.device_id == id_info.device_id
+        }) {
+            return Err(format!(
+                "You are already in this room as '{}'.",
+                existing.name
+            ));
+        }
+        if strict {
+            if let Some(existing) = self.players.iter().find(|p| {
+                id_info.client_ip.is_some() && p.client_ip == id_info.client_ip
+            }) {
+                return Err(format!(
+                    "Another player ('{}') is already in this room from your network. Ask the host to enable 'Allow Same Wi-Fi' if you're sharing a connection.",
+                    existing.name
+                ));
+            }
+            if let Some(existing) = self.players.iter().find(|p| {
+                id_info.fingerprint.is_some() && p.fingerprint == id_info.fingerprint
+            }) {
+                return Err(format!(
+                    "This device is already in this room as '{}'. Ask the host to enable 'Allow Same Wi-Fi' if this is a different person.",
+                    existing.name
+                ));
+            }
+        }
+
+        // 6. Block duplicate normalized names (case-insensitive, invisible chars stripped)
+        let norm_new = normalize_name(&clean_name);
+        if self
+            .players
+            .iter()
+            .any(|p| normalize_name(&p.name) == norm_new)
+        {
+            return Err(format!(
+                "The name '{}' is already taken in this room. Pick another name.",
+                clean_name
+            ));
         }
 
         let pink_count = self.players.iter().filter(|p| p.team == TeamId::Pink).count();
@@ -343,10 +567,14 @@ impl GameRoom {
             connected: true,
             is_host,
             session_token: token.clone(),
+            device_id: id_info.device_id,
+            cookie_id: id_info.cookie_id,
+            fingerprint: id_info.fingerprint,
+            client_ip: id_info.client_ip,
             stats: PlayerStats::default(),
         });
 
-        Ok((id, token))
+        Ok((id, token, false))
     }
 
     pub fn disconnect_player(&mut self, player_id: &str) {
@@ -429,6 +657,59 @@ impl GameRoom {
         self.settings.opponents_see_card = settings.opponents_see_card;
         self.settings.finish_round = settings.finish_round;
         self.settings.bell_cooldown_ms = settings.bell_cooldown_ms.clamp(500, 4000);
+        self.settings.allow_same_ip = settings.allow_same_ip;
+        self.settings.lock_room = settings.lock_room;
+        Ok(())
+    }
+
+    pub fn rename_player(
+        &mut self,
+        actor_id: &str,
+        target_id: &str,
+        new_name: String,
+    ) -> Result<(), String> {
+        if !self.is_host(actor_id) {
+            return Err("Only the host can change player names.".to_string());
+        }
+        let cleaned = clean_display_name(&new_name);
+        if cleaned.is_empty() {
+            return Err("Name cannot be empty.".to_string());
+        }
+        let norm_new = normalize_name(&cleaned);
+        if self
+            .players
+            .iter()
+            .any(|p| p.id != target_id && normalize_name(&p.name) == norm_new)
+        {
+            return Err(format!(
+                "The name '{}' is already taken in this room.",
+                cleaned
+            ));
+        }
+        let player = self
+            .players
+            .iter_mut()
+            .find(|p| p.id == target_id)
+            .ok_or_else(|| "Player not found.".to_string())?;
+        let old_name = player.name.clone();
+        player.name = cleaned.clone();
+        let team = player.team;
+        if old_name != cleaned && self.phase != Phase::Lobby {
+            self.log_entry(
+                "info",
+                format!("Host renamed {} to {}.", old_name, cleaned),
+                None,
+                None,
+                Some(team),
+            );
+        }
+        self.emit_event(
+            "info",
+            format!("{} is now {}", old_name, cleaned),
+            None,
+            Some(team),
+            None,
+        );
         Ok(())
     }
 
@@ -439,7 +720,26 @@ impl GameRoom {
         if actor_id == target_id {
             return Err("You cannot kick yourself.".to_string());
         }
-        self.players.retain(|p| p.id != target_id);
+        if let Some(pos) = self.players.iter().position(|p| p.id == target_id) {
+            let kicked = self.players.remove(pos);
+            self.banned.push(BannedIdentity {
+                session_token: kicked.session_token,
+                device_id: kicked.device_id,
+                cookie_id: kicked.cookie_id,
+                fingerprint: kicked.fingerprint,
+                client_ip: kicked.client_ip,
+            });
+            Ok(())
+        } else {
+            Err("Player not found.".to_string())
+        }
+    }
+
+    pub fn clear_bans(&mut self, actor_id: &str) -> Result<(), String> {
+        if !self.is_host(actor_id) {
+            return Err("Only the host can clear bans.".to_string());
+        }
+        self.banned.clear();
         Ok(())
     }
 
@@ -1295,6 +1595,7 @@ impl GameRoom {
                 .last_bell_ms
                 .saturating_add(self.settings.bell_cooldown_ms)
                 .saturating_sub(now_ms()),
+            banned_count: self.banned.len(),
             turn_summary: TurnSummaryView {
                 cards_guessed: self.cards_guessed_this_turn,
                 bells_rung: self.bells_this_turn,
@@ -1353,6 +1654,7 @@ pub struct RoomView {
     pub can_undo: bool,
     pub winner: Option<TeamId>,
     pub bell_cooldown_remaining_ms: u64,
+    pub banned_count: usize,
     pub turn_summary: TurnSummaryView,
 }
 
@@ -1371,12 +1673,28 @@ pub fn generate_room_code() -> String {
 mod tests {
     use super::*;
 
+    fn id(cookie: &str, device: &str, fp: &str, ip: &str) -> ClientIdentity {
+        ClientIdentity {
+            session_token: None,
+            device_id: Some(device.to_string()),
+            cookie_id: Some(cookie.to_string()),
+            fingerprint: Some(fp.to_string()),
+            client_ip: Some(ip.to_string()),
+        }
+    }
+
     #[test]
     fn hidden_cards_are_stripped_for_guessers_only() {
         let mut room = GameRoom::new("TEST".to_string());
-        let (p1, _) = room.join_player("Alice".into(), Some(TeamId::Pink), None).unwrap();
-        let (p2, _) = room.join_player("Bob".into(), Some(TeamId::Pink), None).unwrap();
-        let (s1, _) = room.join_player("Cara".into(), Some(TeamId::Slate), None).unwrap();
+        let (p1, _, _) = room
+            .join_player("Alice".into(), Some(TeamId::Pink), ClientIdentity::default())
+            .unwrap();
+        let (p2, _, _) = room
+            .join_player("Bob".into(), Some(TeamId::Pink), ClientIdentity::default())
+            .unwrap();
+        let (s1, _, _) = room
+            .join_player("Cara".into(), Some(TeamId::Slate), ClientIdentity::default())
+            .unwrap();
 
         room.start_rule_draft(&p1, true).unwrap();
         // Ensure Pink is active for predictable test
@@ -1400,8 +1718,12 @@ mod tests {
     #[test]
     fn crossing_yellow_space_unlocks_rule_card() {
         let mut room = GameRoom::new("TEST".to_string());
-        let (p1, _) = room.join_player("Alice".into(), Some(TeamId::Pink), None).unwrap();
-        let (_s1, _) = room.join_player("Bob".into(), Some(TeamId::Slate), None).unwrap();
+        let (p1, _, _) = room
+            .join_player("Alice".into(), Some(TeamId::Pink), ClientIdentity::default())
+            .unwrap();
+        let (_s1, _, _) = room
+            .join_player("Bob".into(), Some(TeamId::Slate), ClientIdentity::default())
+            .unwrap();
         room.settings.board_length = 12; // yellow spaces: 3, 6, 9
 
         room.start_rule_draft(&p1, true).unwrap();
@@ -1420,8 +1742,12 @@ mod tests {
     #[test]
     fn bell_cooldown_and_undo_work() {
         let mut room = GameRoom::new("TEST".to_string());
-        let (p1, _) = room.join_player("Alice".into(), Some(TeamId::Pink), None).unwrap();
-        let (s1, _) = room.join_player("Bob".into(), Some(TeamId::Slate), None).unwrap();
+        let (p1, _, _) = room
+            .join_player("Alice".into(), Some(TeamId::Pink), ClientIdentity::default())
+            .unwrap();
+        let (s1, _, _) = room
+            .join_player("Bob".into(), Some(TeamId::Slate), ClientIdentity::default())
+            .unwrap();
 
         room.start_rule_draft(&p1, true).unwrap();
         room.active_team = TeamId::Pink;
@@ -1440,8 +1766,12 @@ mod tests {
     #[test]
     fn reaching_board_length_wins_game() {
         let mut room = GameRoom::new("TEST".to_string());
-        let (p1, _) = room.join_player("Alice".into(), Some(TeamId::Pink), None).unwrap();
-        let (_s1, _) = room.join_player("Bob".into(), Some(TeamId::Slate), None).unwrap();
+        let (p1, _, _) = room
+            .join_player("Alice".into(), Some(TeamId::Pink), ClientIdentity::default())
+            .unwrap();
+        let (_s1, _, _) = room
+            .join_player("Bob".into(), Some(TeamId::Slate), ClientIdentity::default())
+            .unwrap();
         room.settings.board_length = 8;
 
         room.start_rule_draft(&p1, true).unwrap();
@@ -1454,5 +1784,148 @@ mod tests {
         }
         assert_eq!(room.phase, Phase::GameOver);
         assert_eq!(room.winner, Some(TeamId::Pink));
+    }
+
+    #[test]
+    fn blocks_duplicate_joins_by_cookie_device_ip_fp_and_name() {
+        let mut room = GameRoom::new("TEST".to_string());
+        room.join_player("Alice".into(), None, id("c1", "d1", "fp1", "1.1.1.1"))
+            .unwrap();
+
+        // Same cookie
+        assert!(room
+            .join_player("Eve".into(), None, id("c1", "d2", "fp2", "2.2.2.2"))
+            .is_err());
+        // Same device_id
+        assert!(room
+            .join_player("Eve".into(), None, id("c2", "d1", "fp2", "2.2.2.2"))
+            .is_err());
+        // Same IP (strict default)
+        assert!(room
+            .join_player("Eve".into(), None, id("c2", "d2", "fp2", "1.1.1.1"))
+            .is_err());
+        // Same fingerprint even on different IP (VPN + incognito)
+        assert!(room
+            .join_player("Eve".into(), None, id("c2", "d2", "fp1", "3.3.3.3"))
+            .is_err());
+        // Duplicate name (case + zero-width char trick)
+        assert!(room
+            .join_player("aLiCe\u{200B}".into(), None, id("c2", "d2", "fp2", "2.2.2.2"))
+            .is_err());
+
+        // Distinct person succeeds
+        room.join_player("Bob".into(), None, id("c2", "d2", "fp2", "2.2.2.2"))
+            .unwrap();
+        assert_eq!(room.players.len(), 2);
+    }
+
+    #[test]
+    fn allow_same_ip_permits_roommates_but_still_blocks_same_browser() {
+        let mut room = GameRoom::new("TEST".to_string());
+        let (host, _, _) = room
+            .join_player("Alice".into(), None, id("c1", "d1", "fp1", "1.1.1.1"))
+            .unwrap();
+        let mut settings = room.settings.clone();
+        settings.allow_same_ip = true;
+        room.update_settings(&host, settings).unwrap();
+
+        // Different browser/device on same Wi-Fi succeeds
+        room.join_player("Bob".into(), None, id("c2", "d2", "fp2", "1.1.1.1"))
+            .unwrap();
+        // Same cookie still blocked
+        assert!(room
+            .join_player("Clone".into(), None, id("c1", "d9", "fp9", "1.1.1.1"))
+            .is_err());
+        // Same device_id still blocked
+        assert!(room
+            .join_player("Clone".into(), None, id("c9", "d1", "fp9", "1.1.1.1"))
+            .is_err());
+        // Duplicate name still blocked
+        assert!(room
+            .join_player("bob".into(), None, id("c3", "d3", "fp3", "1.1.1.1"))
+            .is_err());
+    }
+
+    #[test]
+    fn disconnect_reclaim_and_kick_ban_and_lock_room() {
+        let mut room = GameRoom::new("TEST".to_string());
+        let (host, _, _) = room
+            .join_player("Alice".into(), None, id("c1", "d1", "fp1", "1.1.1.1"))
+            .unwrap();
+        let (bob, bob_tok, _) = room
+            .join_player("Bob".into(), None, id("c2", "d2", "fp2", "2.2.2.2"))
+            .unwrap();
+
+        // Disconnect Bob and reclaim by cookie (even without session token)
+        room.disconnect_player(&bob);
+        let (reclaimed_id, reclaimed_tok, reconnected) = room
+            .join_player("OtherName".into(), None, id("c2", "d2", "fp2", "2.2.2.2"))
+            .unwrap();
+        assert!(reconnected);
+        assert_eq!(reclaimed_id, bob);
+        assert_eq!(reclaimed_tok, bob_tok);
+        assert_eq!(room.players[1].name, "Bob");
+
+        // Lock room blocks brand-new players but lets existing player reconnect
+        let mut settings = room.settings.clone();
+        settings.lock_room = true;
+        room.update_settings(&host, settings).unwrap();
+        assert!(room
+            .join_player("Cara".into(), None, id("c3", "d3", "fp3", "3.3.3.3"))
+            .is_err());
+        let mut tok_id = id("c2", "d2", "fp2", "2.2.2.2");
+        tok_id.session_token = Some(bob_tok.clone());
+        assert!(room.join_player("Bob".into(), None, tok_id).is_ok());
+
+        // Kick bans Bob across name/token/device/IP changes in strict mode
+        let mut settings = room.settings.clone();
+        settings.lock_room = false;
+        room.update_settings(&host, settings).unwrap();
+        room.kick_player(&host, &bob).unwrap();
+        assert_eq!(room.banned.len(), 1);
+        assert!(room
+            .join_player("NewBob".into(), None, id("c9", "d9", "fp9", "2.2.2.2"))
+            .is_err());
+        let mut old_tok = id("c9", "d9", "fp9", "9.9.9.9");
+        old_tok.session_token = Some(bob_tok);
+        assert!(room.join_player("NewBob".into(), None, old_tok).is_err());
+
+        // Clearing bans lets them join again
+        room.clear_bans(&host).unwrap();
+        assert!(room
+            .join_player("BobBack".into(), None, id("c2", "d2", "fp2", "2.2.2.2"))
+            .is_ok());
+    }
+
+    #[test]
+    fn host_can_rename_players_and_reconnect_keeps_host_name() {
+        let mut room = GameRoom::new("TEST".to_string());
+        let (host, _, _) = room
+            .join_player("Alice".into(), None, id("c1", "d1", "fp1", "1.1.1.1"))
+            .unwrap();
+        let (bob, bob_tok, _) = room
+            .join_player("Bob".into(), None, id("c2", "d2", "fp2", "2.2.2.2"))
+            .unwrap();
+
+        // Non-host cannot rename
+        assert!(room.rename_player(&bob, &host, "Nope".into()).is_err());
+        assert!(room.rename_player(&bob, &bob, "Nope".into()).is_err());
+
+        // Host cannot set empty or duplicate name
+        assert!(room.rename_player(&host, &bob, " \u{200B} ".into()).is_err());
+        assert!(room.rename_player(&host, &bob, "alice".into()).is_err());
+
+        // Host can change case of own name and rename other player
+        room.rename_player(&host, &host, "ALICE".into()).unwrap();
+        room.rename_player(&host, &bob, "Robert".into()).unwrap();
+        assert_eq!(room.players[0].name, "ALICE");
+        assert_eq!(room.players[1].name, "Robert");
+
+        // Reconnecting with old saved client name does NOT revert host's rename
+        room.disconnect_player(&bob);
+        let mut tok_id = id("c2", "d2", "fp2", "2.2.2.2");
+        tok_id.session_token = Some(bob_tok);
+        room.join_player("Bob".into(), None, tok_id).unwrap();
+        assert_eq!(room.players[1].name, "Robert");
     }
 }

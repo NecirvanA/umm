@@ -1,35 +1,57 @@
-use crate::game::{generate_room_code, GameRoom, GameSettings, TeamId};
+use crate::game::{generate_room_code, now_ms, ClientIdentity, GameRoom, GameSettings, TeamId};
 use axum::{
     extract::{
+        connect_info::ConnectInfo,
         ws::{Message, WebSocket, WebSocketUpgrade},
-        State,
+        Request, State,
     },
-    response::IntoResponse,
+    http::{header, HeaderMap, HeaderValue},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::get,
     Json, Router,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
 use tokio::sync::{mpsc, oneshot, Mutex, RwLock};
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
+use uuid::Uuid;
+
+const DEVICE_COOKIE_NAME: &str = "umm_did";
+
+#[derive(Clone)]
+struct CookieId(String);
+
+enum Outbound {
+    Text(String),
+    Close,
+}
+
+pub struct ClientConn {
+    pub conn_id: u64,
+    pub tx: mpsc::UnboundedSender<Outbound>,
+}
 
 pub struct RoomHandle {
     pub room: GameRoom,
-    pub clients: HashMap<String, mpsc::UnboundedSender<String>>,
+    pub clients: HashMap<String, ClientConn>,
 }
 
 impl RoomHandle {
     fn broadcast(&self) {
-        for (player_id, tx) in &self.clients {
+        for (player_id, conn) in &self.clients {
             let view = self.room.view_for_player(player_id);
             let msg = ServerMessage::State { room: view };
             if let Ok(json) = serde_json::to_string(&msg) {
-                let _ = tx.send(json);
+                let _ = conn.tx.send(Outbound::Text(json));
             }
         }
     }
@@ -38,7 +60,41 @@ impl RoomHandle {
 #[derive(Clone)]
 pub struct AppState {
     pub rooms: Arc<RwLock<HashMap<String, RoomHandle>>>,
+    pub join_attempts: Arc<Mutex<HashMap<String, Vec<u64>>>>,
+    pub next_conn_id: Arc<AtomicU64>,
     pub port: u16,
+}
+
+impl AppState {
+    pub fn new(port: u16) -> Self {
+        Self {
+            rooms: Arc::new(RwLock::new(HashMap::new())),
+            join_attempts: Arc::new(Mutex::new(HashMap::new())),
+            next_conn_id: Arc::new(AtomicU64::new(1)),
+            port,
+        }
+    }
+
+    async fn check_join_rate_limit(&self, ip: &str) -> Result<(), String> {
+        const WINDOW_MS: u64 = 30_000;
+        const MAX_ATTEMPTS: usize = 12;
+        let now = now_ms();
+        let mut map = self.join_attempts.lock().await;
+        // Periodically prune stale keys
+        if map.len() > 256 {
+            map.retain(|_, ts| {
+                ts.retain(|&t| now.saturating_sub(t) < WINDOW_MS);
+                !ts.is_empty()
+            });
+        }
+        let entries = map.entry(ip.to_string()).or_default();
+        entries.retain(|&t| now.saturating_sub(t) < WINDOW_MS);
+        if entries.len() >= MAX_ATTEMPTS {
+            return Err("Too many join attempts. Please wait a moment and try again.".to_string());
+        }
+        entries.push(now);
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,6 +116,10 @@ enum ClientMessage {
         preferred_team: Option<TeamId>,
         #[serde(rename = "sessionToken")]
         session_token: Option<String>,
+        #[serde(rename = "deviceId", default)]
+        device_id: Option<String>,
+        #[serde(default)]
+        fingerprint: Option<String>,
     },
     JoinRoom {
         code: String,
@@ -68,6 +128,10 @@ enum ClientMessage {
         preferred_team: Option<TeamId>,
         #[serde(rename = "sessionToken")]
         session_token: Option<String>,
+        #[serde(rename = "deviceId", default)]
+        device_id: Option<String>,
+        #[serde(default)]
+        fingerprint: Option<String>,
     },
     SetTeam {
         team: TeamId,
@@ -78,10 +142,16 @@ enum ClientMessage {
     UpdateSettings {
         settings: GameSettings,
     },
+    RenamePlayer {
+        #[serde(rename = "targetId")]
+        target_id: String,
+        name: String,
+    },
     KickPlayer {
         #[serde(rename = "targetId")]
         target_id: String,
     },
+    ClearBans,
     StartGame {
         #[serde(rename = "quickRandom", default)]
         quick_random: bool,
@@ -121,6 +191,12 @@ enum ServerMessage {
         room: crate::game::RoomView,
     },
     Error {
+        message: String,
+    },
+    Kicked {
+        message: String,
+    },
+    Replaced {
         message: String,
     },
     Pong,
@@ -171,6 +247,100 @@ pub fn build_server_info(port: u16, running: bool) -> ServerInfo {
     }
 }
 
+fn parse_cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    for val in headers.get_all(header::COOKIE).iter() {
+        if let Ok(raw) = val.to_str() {
+            for part in raw.split(';') {
+                let mut kv = part.trim().splitn(2, '=');
+                if let (Some(k), Some(v)) = (kv.next(), kv.next()) {
+                    if k.trim() == name {
+                        let trimmed = v.trim();
+                        if !trimmed.is_empty() && trimmed.len() <= 128 {
+                            return Some(trimmed.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+async fn device_cookie_middleware(mut req: Request, next: Next) -> Response {
+    let existing = parse_cookie_value(req.headers(), DEVICE_COOKIE_NAME)
+        .filter(|v| Uuid::parse_str(v).is_ok());
+
+    let (cookie_id, needs_set) = match existing {
+        Some(v) => (v, false),
+        None => (Uuid::new_v4().to_string(), true),
+    };
+
+    req.extensions_mut().insert(CookieId(cookie_id.clone()));
+
+    let mut resp = next.run(req).await;
+    if needs_set {
+        let cookie_val = format!(
+            "{}={}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax",
+            DEVICE_COOKIE_NAME, cookie_id
+        );
+        if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
+            resp.headers_mut().append(header::SET_COOKIE, hv);
+        }
+    }
+    resp
+}
+
+fn normalize_ip(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                v4.to_string()
+            } else {
+                v6.to_string()
+            }
+        }
+        IpAddr::V4(v4) => v4.to_string(),
+    }
+}
+
+fn is_trusted_proxy(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                v4.is_loopback() || v4.is_private() || v4.is_link_local()
+            } else {
+                v6.is_loopback() || v6.is_unique_local()
+            }
+        }
+    }
+}
+
+fn extract_client_ip(headers: &HeaderMap, peer: SocketAddr) -> String {
+    if is_trusted_proxy(peer.ip()) {
+        for hdr in [
+            "cf-connecting-ip",
+            "fly-client-ip",
+            "true-client-ip",
+            "x-real-ip",
+        ] {
+            if let Some(v) = headers.get(hdr).and_then(|h| h.to_str().ok()) {
+                if let Ok(ip) = v.trim().parse::<IpAddr>() {
+                    return normalize_ip(ip);
+                }
+            }
+        }
+        if let Some(xff) = headers.get("x-forwarded-for").and_then(|h| h.to_str().ok()) {
+            if let Some(first) = xff.split(',').next() {
+                if let Ok(ip) = first.trim().parse::<IpAddr>() {
+                    return normalize_ip(ip);
+                }
+            }
+        }
+    }
+    normalize_ip(peer.ip())
+}
+
 async fn api_info(State(state): State<AppState>) -> Json<ServerInfo> {
     Json(build_server_info(state.port, true))
 }
@@ -181,25 +351,44 @@ async fn api_health() -> &'static str {
 
 async fn ws_handler(
     ws: WebSocketUpgrade,
+    ConnectInfo(peer_addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    req_ext: axum::extract::Extension<CookieId>,
     State(state): State<AppState>,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_socket(socket, state))
+    let client_ip = extract_client_ip(&headers, peer_addr);
+    let cookie_id = req_ext.0 .0.clone();
+    ws.on_upgrade(move |socket| handle_socket(socket, state, client_ip, cookie_id))
 }
 
-fn send_json(tx: &mpsc::UnboundedSender<String>, msg: &ServerMessage) {
+fn send_json(tx: &mpsc::UnboundedSender<Outbound>, msg: &ServerMessage) {
     if let Ok(s) = serde_json::to_string(msg) {
-        let _ = tx.send(s);
+        let _ = tx.send(Outbound::Text(s));
     }
 }
 
-async fn handle_socket(socket: WebSocket, state: AppState) {
+async fn handle_socket(
+    socket: WebSocket,
+    state: AppState,
+    client_ip: String,
+    cookie_id: String,
+) {
     let (mut sender, mut receiver) = socket.split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let (tx, mut rx) = mpsc::unbounded_channel::<Outbound>();
+    let conn_id = state.next_conn_id.fetch_add(1, Ordering::Relaxed);
 
     let writer_task = tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
-            if sender.send(Message::Text(msg)).await.is_err() {
-                break;
+        while let Some(out) = rx.recv().await {
+            match out {
+                Outbound::Text(msg) => {
+                    if sender.send(Message::Text(msg)).await.is_err() {
+                        break;
+                    }
+                }
+                Outbound::Close => {
+                    let _ = sender.send(Message::Close(None)).await;
+                    break;
+                }
             }
         }
     });
@@ -234,10 +423,17 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                 name,
                 preferred_team,
                 session_token,
+                device_id,
+                fingerprint,
             } => {
+                if let Err(err) = state.check_join_rate_limit(&client_ip).await {
+                    send_json(&tx, &ServerMessage::Error { message: err });
+                    continue;
+                }
+
                 // Leave previous room if any
                 if let Some((old_code, old_pid)) = joined.take() {
-                    leave_room(&state, &old_code, &old_pid).await;
+                    leave_room(&state, &old_code, &old_pid, conn_id).await;
                 }
 
                 let mut rooms = state.rooms.write().await;
@@ -247,13 +443,26 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                 }
 
                 let mut room = GameRoom::new(code.clone());
-                match room.join_player(name, preferred_team, session_token) {
-                    Ok((player_id, token)) => {
+                let identity = ClientIdentity {
+                    session_token,
+                    device_id,
+                    cookie_id: Some(cookie_id.clone()),
+                    fingerprint,
+                    client_ip: Some(client_ip.clone()),
+                };
+                match room.join_player(name, preferred_team, identity) {
+                    Ok((player_id, token, _)) => {
                         let mut handle = RoomHandle {
                             room,
                             clients: HashMap::new(),
                         };
-                        handle.clients.insert(player_id.clone(), tx.clone());
+                        handle.clients.insert(
+                            player_id.clone(),
+                            ClientConn {
+                                conn_id,
+                                tx: tx.clone(),
+                            },
+                        );
                         send_json(
                             &tx,
                             &ServerMessage::Joined {
@@ -276,10 +485,17 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                 name,
                 preferred_team,
                 session_token,
+                device_id,
+                fingerprint,
             } => {
+                if let Err(err) = state.check_join_rate_limit(&client_ip).await {
+                    send_json(&tx, &ServerMessage::Error { message: err });
+                    continue;
+                }
+
                 let norm_code = code.trim().to_uppercase();
                 if let Some((old_code, old_pid)) = joined.take() {
-                    leave_room(&state, &old_code, &old_pid).await;
+                    leave_room(&state, &old_code, &old_pid, conn_id).await;
                 }
 
                 let mut rooms = state.rooms.write().await;
@@ -293,12 +509,34 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                     continue;
                 };
 
-                match handle
-                    .room
-                    .join_player(name, preferred_team, session_token)
-                {
-                    Ok((player_id, token)) => {
-                        handle.clients.insert(player_id.clone(), tx.clone());
+                let identity = ClientIdentity {
+                    session_token,
+                    device_id,
+                    cookie_id: Some(cookie_id.clone()),
+                    fingerprint,
+                    client_ip: Some(client_ip.clone()),
+                };
+
+                match handle.room.join_player(name, preferred_team, identity) {
+                    Ok((player_id, token, _reconnected)) => {
+                        // Replace any previous live socket for this same player cleanly
+                        if let Some(old_conn) = handle.clients.insert(
+                            player_id.clone(),
+                            ClientConn {
+                                conn_id,
+                                tx: tx.clone(),
+                            },
+                        ) {
+                            if old_conn.conn_id != conn_id {
+                                send_json(
+                                    &old_conn.tx,
+                                    &ServerMessage::Replaced {
+                                        message: "Your session was opened in another tab or window.".to_string(),
+                                    },
+                                );
+                                let _ = old_conn.tx.send(Outbound::Close);
+                            }
+                        }
                         send_json(
                             &tx,
                             &ServerMessage::Joined {
@@ -346,6 +584,9 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                     ClientMessage::UpdateSettings { settings } => {
                         handle.room.update_settings(player_id, settings)
                     }
+                    ClientMessage::RenamePlayer { target_id, name } => {
+                        handle.room.rename_player(player_id, &target_id, name)
+                    }
                     ClientMessage::KickPlayer { target_id } => {
                         let r = handle.room.kick_player(player_id, &target_id);
                         if r.is_ok() {
@@ -353,6 +594,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                         }
                         r
                     }
+                    ClientMessage::ClearBans => handle.room.clear_bans(player_id),
                     ClientMessage::StartGame { quick_random } => {
                         handle.room.start_rule_draft(player_id, quick_random)
                     }
@@ -377,13 +619,14 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                 };
 
                 if let Some(kid) = kicked_id {
-                    if let Some(ktx) = handle.clients.remove(&kid) {
+                    if let Some(kconn) = handle.clients.remove(&kid) {
                         send_json(
-                            &ktx,
-                            &ServerMessage::Error {
+                            &kconn.tx,
+                            &ServerMessage::Kicked {
                                 message: "You were removed from the room by the host.".to_string(),
                             },
                         );
+                        let _ = kconn.tx.send(Outbound::Close);
                     }
                 }
 
@@ -396,18 +639,25 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
     }
 
     if let Some((code, player_id)) = joined {
-        leave_room(&state, &code, &player_id).await;
+        leave_room(&state, &code, &player_id, conn_id).await;
     }
 
     writer_task.abort();
 }
 
-async fn leave_room(state: &AppState, code: &str, player_id: &str) {
+async fn leave_room(state: &AppState, code: &str, player_id: &str, conn_id: u64) {
     let mut rooms = state.rooms.write().await;
     let remove_room = if let Some(handle) = rooms.get_mut(code) {
-        handle.clients.remove(player_id);
-        handle.room.disconnect_player(player_id);
-        handle.broadcast();
+        let is_current = handle
+            .clients
+            .get(player_id)
+            .map(|c| c.conn_id == conn_id)
+            .unwrap_or(false);
+        if is_current {
+            handle.clients.remove(player_id);
+            handle.room.disconnect_player(player_id);
+            handle.broadcast();
+        }
         handle.clients.is_empty() && handle.room.players.iter().all(|p| !p.connected)
     } else {
         false
@@ -425,15 +675,19 @@ pub fn build_router(state: AppState, static_dir: Option<PathBuf>) -> Router {
         .layer(CorsLayer::permissive())
         .with_state(state);
 
-    if let Some(dir) = static_dir {
+    let router = if let Some(dir) = static_dir {
         if dir.exists() && dir.join("index.html").exists() {
             let index = dir.join("index.html");
             let serve = ServeDir::new(dir).not_found_service(ServeFile::new(index));
-            return api.fallback_service(serve);
+            api.fallback_service(serve)
+        } else {
+            api
         }
-    }
+    } else {
+        api
+    };
 
-    api
+    router.layer(middleware::from_fn(device_cookie_middleware))
 }
 
 pub struct ServerHandle {

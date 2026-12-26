@@ -11,6 +11,9 @@
     "server": "cargo run --manifest-path src-tauri/Cargo.toml --no-default-features --bin umm-server",
     "start": "bun run build && cargo run --release --manifest-path src-tauri/Cargo.toml --no-default-features --bin umm-server",
     "share": "cloudflared tunnel --url http://127.0.0.1:7777",
+    "host": "bun run scripts/host.ts",
+    "host:alt": "bun run scripts/host.ts --ssh",
+    "host:443": "bun run scripts/host.ts --pinggy",
     "desktop": "tauri dev",
     "desktop:build": "tauri build"
   },
