@@ -752,7 +752,10 @@ pub async fn start_embedded_server(
     let app = build_router(state, static_dir);
 
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app)
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
             .with_graceful_shutdown(async move {
                 let _ = shutdown_rx.await;
             })
@@ -798,7 +801,10 @@ pub async fn run_standalone_server(port: u16, static_dir: Option<PathBuf>) -> Re
     }
 
     let app = build_router(state, static_dir);
-    axum::serve(listener, app)
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
         .await
         .map_err(|e| format!("Server error: {}", e))
 }
