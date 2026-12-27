@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "server": "cargo run --manifest-path src-tauri/Cargo.toml --no-default-features --bin umm-server",
-    "start": "bun run build && cargo run --release --manifest-path src-tauri/Cargo.toml --no-default-features --bin umm-server",
+    "start": "bun run scripts/host.ts",
     "share": "cloudflared tunnel --url http://127.0.0.1:7777",
     "host": "bun run scripts/host.ts",
     "host:alt": "bun run scripts/host.ts --ssh",
