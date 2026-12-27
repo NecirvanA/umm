@@ -162,6 +162,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 {copiedKey === 'code' ? <Check size={16} /> : <Copy size={16} />}
               </button>
             </div>
+            <div className="lobby-visibility-note">
+              {room.isPublic
+                ? 'Anyone using Find Me a Game can join this lobby.'
+                : 'Only people with this invite code or link can join.'}
+            </div>
           </div>
 
           {(() => {

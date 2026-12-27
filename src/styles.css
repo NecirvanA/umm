@@ -78,6 +78,25 @@ select {
   letter-spacing: -0.02em;
 }
 
+.brand-home-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.brand-home-button:focus-visible {
+  outline: 3px solid var(--comet);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.brand-home-button:disabled {
+  cursor: default;
+}
+
 .brand-badge {
   width: 34px;
   height: 34px;
@@ -326,6 +345,28 @@ select {
   gap: 20px;
 }
 
+.matchmaking-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  background: var(--surface-alt);
+}
+
+.matchmaking-card .btn {
+  width: 100%;
+}
+
+@media (min-width: 700px) {
+  .matchmaking-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .matchmaking-card .btn {
+    width: auto;
+  }
+}
+
 .landing-card-title {
   font-family: var(--font-display);
   font-size: 1.45rem;
@@ -381,6 +422,14 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+}
+
+.lobby-visibility-note {
+  max-width: 260px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 
 .invite-box {
@@ -1138,6 +1187,44 @@ select {
   padding: 26px;
   max-height: 90vh;
   overflow-y: auto;
+}
+
+.home-confirm-card h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 2rem;
+}
+
+.home-confirm-card p {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.hold-confirm-button {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.hold-confirm-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(0, 0, 0, 0.18);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 1.6s linear;
+}
+
+.hold-confirm-button.holding::before {
+  transform: scaleX(1);
+}
+
+.hold-confirm-button span {
+  position: relative;
+  z-index: 1;
 }
 
 .stat-row {

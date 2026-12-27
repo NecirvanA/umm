@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Globe, Link2, Sparkles, Users, Wifi } from 'lucide-react';
+import { Bell, Globe, Link2, Search, Sparkles, Users, Wifi } from 'lucide-react';
 import { isTauriApp } from '../net';
 
 interface LandingScreenProps {
@@ -9,6 +9,7 @@ interface LandingScreenProps {
   busy: boolean;
   onHost: (name: string, port: number) => void;
   onJoin: (name: string, address: string, code: string) => void;
+  onFindGame: (name: string) => void;
 }
 
 export const LandingScreen: React.FC<LandingScreenProps> = ({
@@ -18,6 +19,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
   busy,
   onHost,
   onJoin,
+  onFindGame,
 }) => {
   const [name, setName] = useState(initialName);
   const [port, setPort] = useState(7777);
@@ -66,6 +68,29 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         />
       </div>
 
+      <div className="card matchmaking-card">
+        <div>
+          <h2 className="landing-card-title">
+            <Search size={24} color="var(--orbit-accent)" />
+            Find a Public Game
+          </h2>
+          <p style={{ margin: 0, fontWeight: 700, color: 'var(--muted)' }}>
+            {desktop
+              ? 'Public matchmaking is available on the browser version.'
+              : 'Join an open lobby automatically, or start one if none are waiting.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-slate btn-lg"
+          disabled={!canHost || desktop}
+          onClick={() => onFindGame(name.trim())}
+        >
+          <Search size={20} />
+          {busy ? 'Finding a Game...' : 'Find Me a Game'}
+        </button>
+      </div>
+
       {/* Join & Host (prioritize Join if arriving via invite link!) */}
       <div className="landing-grid">
         <div
@@ -77,7 +102,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         >
           <h2 className="landing-card-title">
             <Users size={24} color="var(--orbit-accent)" />
-            Join a Room
+            Join by Code
           </h2>
           <p style={{ margin: '0 0 14px', fontWeight: 700, color: '#273a3d' }}>
             {hasInviteCode
@@ -140,12 +165,12 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         >
           <h2 className="landing-card-title">
             <Sparkles size={24} color="var(--comet)" />
-            Host a Room
+            Create a Private Lobby
           </h2>
           <p style={{ margin: '0 0 14px', fontWeight: 700, color: '#3b3240' }}>
             {desktop
               ? 'Starts a built-in server right inside this app. Friends join with your IP or browser link.'
-              : 'Create a private room and share a one-click invite link with your friends!'}
+              : 'Create a private room and share its invite link only with the people you choose.'}
           </p>
 
           {desktop && (
@@ -173,7 +198,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             onClick={() => onHost(name.trim(), port)}
           >
             <Bell size={20} />
-            {busy ? 'Starting...' : 'Create Room'}
+            {busy ? 'Starting...' : 'Create Private Lobby'}
           </button>
         </div>
       </div>

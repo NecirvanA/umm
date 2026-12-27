@@ -1566,6 +1566,7 @@ impl GameRoom {
 
         RoomView {
             code: self.code.clone(),
+            is_public: false,
             phase: self.phase,
             settings: self.settings.clone(),
             yellow_spaces: self.settings.yellow_spaces(),
@@ -1632,6 +1633,7 @@ pub struct TurnSummaryView {
 #[serde(rename_all = "camelCase")]
 pub struct RoomView {
     pub code: String,
+    pub is_public: bool,
     pub phase: Phase,
     pub settings: GameSettings,
     pub yellow_spaces: Vec<u32>,
