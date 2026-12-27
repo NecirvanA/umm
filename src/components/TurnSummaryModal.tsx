@@ -11,8 +11,8 @@ export const TurnSummaryModal: React.FC<TurnSummaryModalProps> = ({
   room,
   onAction,
 }) => {
-  const activeLabel = room.activeTeam === 'pink' ? 'Pink Team' : 'Slate Team';
-  const nextLabel = room.activeTeam === 'pink' ? 'Slate Team' : 'Pink Team';
+  const activeLabel = room.activeTeam === 'pink' ? 'Comet Team' : 'Orbit Team';
+  const nextLabel = room.activeTeam === 'pink' ? 'Orbit Team' : 'Comet Team';
   const canAdvance = room.youIsHost || room.youTeam !== room.activeTeam;
 
   return (
@@ -36,7 +36,7 @@ export const TurnSummaryModal: React.FC<TurnSummaryModalProps> = ({
           </div>
           <div className="stat-box" style={{ background: '#ffe2e2' }}>
             <div className="stat-num">{room.turnSummary.bellsRung}</div>
-            <div className="stat-lbl">Umms Dinged</div>
+            <div className="stat-lbl">Slips Called</div>
           </div>
           <div className="stat-box" style={{ background: 'var(--yellow-soft)' }}>
             <div className="stat-num">{room.turnSummary.skips}</div>

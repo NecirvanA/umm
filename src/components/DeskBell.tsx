@@ -27,7 +27,7 @@ export const DeskBell: React.FC<DeskBellProps> = ({
         className={`bell-button ${pressed ? 'pressed' : ''}`}
         disabled={disabled || cooldownMs > 0}
         onClick={handleClick}
-        aria-label="Ring the Umm Bell"
+        aria-label="Ring in on a verbal slip"
       >
         <svg width="200" height="148" viewBox="0 0 200 148" fill="none">
           {/* Shockwave rings when pressed */}
@@ -107,7 +107,7 @@ export const DeskBell: React.FC<DeskBellProps> = ({
             width="156"
             height="24"
             rx="12"
-            fill="#1c2d3d"
+            fill="var(--ink)"
             stroke="#181822"
             strokeWidth="5"
           />
@@ -117,7 +117,7 @@ export const DeskBell: React.FC<DeskBellProps> = ({
       <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#5b5e6e' }}>
         {cooldownMs > 0
           ? `Cooldown ${(cooldownMs / 1000).toFixed(1)}s`
-          : 'Press SPACE or slam the bell when they say UMM!'}
+          : 'Press SPACE or ring when you hear a verbal slip!'}
       </div>
     </div>
   );

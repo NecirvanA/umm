@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for Can't Say Umm",
+  "description": "Default capability for Cue Clash",
   "windows": ["main"],
   "permissions": [
     "core:default"

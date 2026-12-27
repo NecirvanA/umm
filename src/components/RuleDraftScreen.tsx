@@ -13,8 +13,8 @@ export const RuleDraftScreen: React.FC<RuleDraftScreenProps> = ({
 }) => {
   const myTeam = room.youTeam === 'pink' ? room.pink : room.slate;
   const teams = [
-    { id: 'pink', label: 'Pink Team', view: room.pink },
-    { id: 'slate', label: 'Slate Team', view: room.slate },
+    { id: 'pink', label: 'Comet Team', view: room.pink },
+    { id: 'slate', label: 'Orbit Team', view: room.slate },
   ] as const;
 
   return (

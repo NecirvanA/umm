@@ -10,7 +10,7 @@ interface WinnerScreenProps {
 
 export const WinnerScreen: React.FC<WinnerScreenProps> = ({ room, onAction }) => {
   const winPink = room.winner === 'pink';
-  const winLabel = winPink ? 'Pink Team' : 'Slate Team';
+  const winLabel = winPink ? 'Comet Team' : 'Orbit Team';
 
   const topDescriber = [...room.players].sort(
     (a, b) => b.stats.correctGuesses - a.stats.correctGuesses
@@ -30,7 +30,7 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({ room, onAction }) =>
           className="card"
           style={{
             textAlign: 'center',
-            background: winPink ? 'var(--pink-soft)' : 'var(--slate-soft)',
+            background: winPink ? 'var(--comet-soft)' : 'var(--orbit-soft)',
             padding: '36px 26px',
           }}
         >
@@ -56,7 +56,7 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({ room, onAction }) =>
               fontFamily: 'var(--font-display)',
               fontSize: 'clamp(2.4rem, 6vw, 4rem)',
               margin: '0 0 8px',
-              color: winPink ? 'var(--pink)' : 'var(--slate)',
+              color: winPink ? 'var(--comet)' : 'var(--orbit)',
             }}
           >
             {winLabel} Wins!
@@ -69,7 +69,7 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({ room, onAction }) =>
               marginBottom: 24,
             }}
           >
-            Pink {room.pink.score} – {room.slate.score} Slate
+            Comet {room.pink.score} – {room.slate.score} Orbit
           </div>
 
           <div className="stat-row" style={{ marginBottom: 24 }}>
@@ -97,7 +97,7 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({ room, onAction }) =>
                 {mostUmmed?.name || '—'}
               </div>
               <div className="stat-lbl">
-                Most &ldquo;Umms&rdquo; ({mostUmmed?.stats.ummsCaught || 0})
+                Most Filler Slips ({mostUmmed?.stats.ummsCaught || 0})
               </div>
             </div>
           </div>

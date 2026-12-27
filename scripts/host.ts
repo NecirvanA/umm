@@ -147,7 +147,7 @@ async function watchStream(stream: ReadableStream<Uint8Array> | null) {
       const publicUrl = match[0];
       console.log('');
       console.log('════════════════════════════════════════════════════');
-      console.log("  🎮  Can't Say Umm! is LIVE for your friends!");
+      console.log("  🎮  Cue Clash is live for your friends!");
       console.log(`  Public link:  ${publicUrl}`);
       console.log(`  Local link:   http://localhost:${PORT}`);
       console.log('  Press Ctrl+C when you are done playing.');

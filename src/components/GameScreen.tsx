@@ -68,12 +68,12 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [room.phase, room.role, room.youIsHost, room.bellCooldownRemainingMs, onAction]);
 
-  const activeLabel = room.activeTeam === 'pink' ? 'Pink Team' : 'Slate Team';
+  const activeLabel = room.activeTeam === 'pink' ? 'Comet Team' : 'Orbit Team';
   const describer = room.players.find((p) => p.id === room.currentDescriberId);
   const describerName = describer?.name || 'Describer';
   const teamViews = [
-    { id: 'pink' as const, label: 'Pink Team', view: room.pink },
-    { id: 'slate' as const, label: 'Slate Team', view: room.slate },
+    { id: 'pink' as const, label: 'Comet Team', view: room.pink },
+    { id: 'slate' as const, label: 'Orbit Team', view: room.slate },
   ];
 
   const secsLeft = Math.ceil(room.remainingMs / 1000);
@@ -127,7 +127,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                 {room.role === 'bell' && (
                   <>
                     <Bell size={18} />
-                    BELL GUARD — LISTEN FOR &ldquo;UMM&rdquo;!
+                    BELL GUARD — LISTEN FOR A VERBAL SLIP!
                   </>
                 )}
               </div>
@@ -157,8 +157,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                       isUrgent
                         ? '#ef4444'
                         : room.activeTeam === 'pink'
-                        ? '#f03e82'
-                        : '#0f9b99'
+                        ? 'var(--comet)'
+                        : 'var(--orbit-accent)'
                     }
                     strokeWidth="7"
                     strokeLinecap="round"
@@ -186,8 +186,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                 padding: '28px 16px',
                 background:
                   room.activeTeam === 'pink'
-                    ? 'var(--pink-soft)'
-                    : 'var(--slate-soft)',
+                    ? 'var(--comet-soft)'
+                    : 'var(--orbit-soft)',
                 border: '3px dashed var(--ink)',
                 borderRadius: 20,
               }}
@@ -215,7 +215,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                 {room.role === 'describer'
                   ? 'You have ' +
                     room.settings.turnSeconds +
-                    ' seconds to get your team to guess both words. No "umm", "err", or "ah"!'
+                    ' seconds to guide your crew to both words. Keep filler sounds out of your clues!'
                   : room.role === 'guesser'
                   ? 'Listen closely to your teammate and shout your guesses! Cards stay hidden for you.'
                   : 'Get your finger on the bell! Ring it anytime you hear a filler sound or forbidden word.'}
@@ -284,7 +284,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                         <EyeOff size={48} />
                       </div>
                       <div style={{ fontWeight: 900, marginTop: 8 }}>
-                        {room.role === 'guesser' ? 'SHOUT YOUR GUESS!' : 'CATCH THE UMM!'}
+                        {room.role === 'guesser' ? 'CALL THE WORD!' : 'RING IN ON A SLIP!'}
                       </div>
                     </div>
                   </>
@@ -503,7 +503,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                   <div key={m.id} className="feed-item">
                     <span
                       style={{
-                        color: m.team === 'pink' ? 'var(--pink)' : 'var(--slate-accent)',
+                        color: m.team === 'pink' ? 'var(--comet)' : 'var(--orbit-accent)',
                         fontWeight: 900,
                       }}
                     >

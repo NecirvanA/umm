@@ -19,8 +19,8 @@ export const BoardTrack: React.FC<BoardTrackProps> = ({ room }) => {
     const isActive =
       room.activeTeam === team &&
       (room.phase === 'turn_active' || room.phase === 'turn_ready');
-    const color = isPink ? '#f03e82' : '#0f9b99';
-    const trackBg = isPink ? '#ffe8f1' : '#e0f5f4';
+    const color = isPink ? '#e7622d' : '#5146b8';
+    const trackBg = isPink ? '#fce3d7' : '#e4e8ff';
     const cells = Array.from({ length: total + 1 }, (_, i) => i);
     const width = 940;
     const padX = 28;
@@ -155,7 +155,7 @@ export const BoardTrack: React.FC<BoardTrackProps> = ({ room }) => {
               : ''
           }`}
         >
-          <span>PINK</span>
+          <span>COMET</span>
           <span>
             {room.pink.score}/{total}
           </span>
@@ -203,7 +203,7 @@ export const BoardTrack: React.FC<BoardTrackProps> = ({ room }) => {
               : ''
           }`}
         >
-          <span>SLATE</span>
+          <span>ORBIT</span>
           <span>
             {room.slate.score}/{total}
           </span>

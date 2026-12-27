@@ -225,9 +225,9 @@ export const App: React.FC = () => {
       <header className="topbar">
         <div className="brand-mini">
           <div className="brand-badge">
-            <Bell size={18} color="#f03e82" strokeWidth={2.8} />
+            <Bell size={18} color="var(--comet)" strokeWidth={2.8} />
           </div>
-          <span>CAN&apos;T SAY UMM!</span>
+          <span>CUE CLASH</span>
         </div>
 
         <div className="topbar-right">
@@ -239,7 +239,7 @@ export const App: React.FC = () => {
                   room.youTeam === 'pink' ? 'pill-pink' : 'pill-slate'
                 }`}
               >
-                {room.youTeam === 'pink' ? 'Pink Team' : 'Slate Team'}
+                {room.youTeam === 'pink' ? 'Comet Team' : 'Orbit Team'}
               </span>
             </>
           )}

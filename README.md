@@ -1,6 +1,8 @@
-# Can't Say Umm!
+# Cue Clash
 
-A multiplayer party game you can play in a browser with friends.
+A quick-fire word-clue game for friends. Give your crew clues to a surprise
+word pair while the clock ticks; the other crew listens for slips and can ring
+in. Create a room in your browser and share the invite link to play.
 
 ## Install and run
 

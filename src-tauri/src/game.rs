@@ -30,8 +30,8 @@ impl TeamId {
 
     pub fn label(self) -> &'static str {
         match self {
-            TeamId::Pink => "Pink Team",
-            TeamId::Slate => "Slate Team",
+            TeamId::Pink => "Comet Team",
+            TeamId::Slate => "Orbit Team",
         }
     }
 }
@@ -1034,7 +1034,7 @@ impl GameRoom {
         let desc_name = self.describer_name().unwrap_or_else(|| "Describer".to_string());
         self.emit_event(
             "turn_start",
-            "GO! Don't say UMM!".to_string(),
+            "Clock's running! Keep your clues clear.".to_string(),
             Some(format!("{} is describing!", desc_name)),
             Some(self.active_team),
             None,

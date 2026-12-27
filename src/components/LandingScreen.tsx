@@ -35,16 +35,15 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         <div className="hero-kicker">
           {hasInviteCode
             ? `You're invited to room ${initialCode.toUpperCase()}!`
-            : 'Multiplayer Party Game • Plays in Any Browser'}
+            : 'Quick-fire wordplay • Free to play in any browser'}
         </div>
         <h1 className="hero-title">
-          YOU CAN&apos;T SAY{' '}
-          <span className="accent">UMM!</span>
+          CUE <span className="accent">CLASH</span>
         </h1>
         <p className="hero-sub">
-          Describe ridiculous two-word combos to your team before time runs out.
-          Slip up with an <strong>umm, err, or ah</strong> and the other team
-          slams the bell!
+          Guide your crew to a surprise word pair before the clock runs out.
+          Keep your clues clear: the other crew listens for a verbal slip and
+          can ring in.
         </p>
       </div>
 
@@ -72,12 +71,12 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         <div
           className="card"
           style={{
-            background: 'var(--slate-soft)',
+            background: 'var(--orbit-soft)',
             order: hasInviteCode ? 1 : 2,
           }}
         >
           <h2 className="landing-card-title">
-            <Users size={24} color="#0f9b99" />
+            <Users size={24} color="var(--orbit-accent)" />
             Join a Room
           </h2>
           <p style={{ margin: '0 0 14px', fontWeight: 700, color: '#273a3d' }}>
@@ -135,12 +134,12 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         <div
           className="card"
           style={{
-            background: 'var(--pink-soft)',
+            background: 'var(--comet-soft)',
             order: hasInviteCode ? 2 : 1,
           }}
         >
           <h2 className="landing-card-title">
-            <Sparkles size={24} color="#f03e82" />
+            <Sparkles size={24} color="var(--comet)" />
             Host a Room
           </h2>
           <p style={{ margin: '0 0 14px', fontWeight: 700, color: '#3b3240' }}>
@@ -182,21 +181,21 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
       {/* Quick explainer */}
       <div className="landing-rules-strip">
         <div className="mini-step">
-          <strong>1. Secret Card Combos</strong>
-          Describers get a Stack A + Stack B combo (like <em>Sweaty Badger</em>).
-          Guessers never see the card!
+          <strong>1. Surprise Word Pairs</strong>
+          One clue-giver sees a quirky pair; the crew has to name both before
+          time runs out.
         </div>
         <div className="mini-step">
-          <strong>2. Live Desk Bell</strong>
-          Opponents listen on voice chat (Discord, etc.) and slam{' '}
-          <strong>DING!</strong> for every &ldquo;umm&rdquo; or forbidden word.
+          <strong>2. Listen for a Slip</strong>
+          The rival crew can ring in when they hear a filler sound or a broken
+          house rule.
         </div>
         <div className="mini-step">
-          <strong>3. Zero Installs Needed</strong>
+          <strong>3. Play from Your Browser</strong>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <Globe size={14} /> Windows, Linux, Mac &amp; phones
           </span>{' '}
-          play together right from an invite link!
+          can join the same room from an invite link.
         </div>
       </div>
     </div>

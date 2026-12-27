@@ -76,7 +76,7 @@ mod desktop {
                 get_host_server_info
             ])
             .run(tauri::generate_context!())
-            .expect("error while running Can't Say Umm!");
+            .expect("error while running Cue Clash");
     }
 }
 

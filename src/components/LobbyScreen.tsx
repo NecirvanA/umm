@@ -64,12 +64,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               width: 14,
               height: 14,
               borderRadius: 99,
-              background: team === 'pink' ? 'var(--pink)' : 'var(--slate)',
+              background: team === 'pink' ? 'var(--comet)' : 'var(--orbit)',
               border: '2px solid var(--ink)',
               display: 'inline-block',
             }}
           />
-          {team === 'pink' ? 'Pink Team' : 'Slate Team'} ({list.length})
+          {team === 'pink' ? 'Comet Team' : 'Orbit Team'} ({list.length})
         </h3>
         {room.youTeam !== team && (
           <button
@@ -258,7 +258,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
           <h3 className="landing-card-title" style={{ margin: 0 }}>
-            <Sparkles size={20} color="#f03e82" />
+            <Sparkles size={20} color="var(--comet)" />
             Game Rules &amp; Settings
           </h3>
           {!room.youIsHost && (
@@ -374,7 +374,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         )}
         {room.youIsHost && !canStart && (
           <div style={{ marginTop: 10, fontWeight: 700, color: 'var(--red)', fontSize: '0.9rem' }}>
-            Put at least 1 connected player on both Pink and Slate teams to start!
+            Put at least one connected player on both Comet and Orbit teams to start!
           </div>
         )}
       </div>

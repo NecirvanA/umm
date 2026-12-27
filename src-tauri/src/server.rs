@@ -792,7 +792,7 @@ pub async fn run_standalone_server(port: u16, static_dir: Option<PathBuf>) -> Re
     });
 
     let info = build_server_info(port, true);
-    println!("Can't Say Umm! server listening on 0.0.0.0:{}", port);
+    println!("Cue Clash server listening on 0.0.0.0:{}", port);
     for url in &info.urls {
         println!("  LAN / Browser URL: {}", url);
     }
