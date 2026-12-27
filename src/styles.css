@@ -428,6 +428,16 @@ select {
   background: var(--slate-soft);
 }
 
+.draft-team-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.draft-team-yours {
+  background: var(--yellow);
+}
+
 .team-header {
   display: flex;
   align-items: center;
@@ -889,11 +899,116 @@ select {
   gap: 6px;
 }
 
+.team-modifier-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.team-modifier-panel {
+  min-width: 0;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  padding: 10px;
+  background: var(--surface);
+}
+
+.team-modifier-pink {
+  background: var(--pink-soft);
+}
+
+.team-modifier-slate {
+  background: var(--slate-soft);
+}
+
+.team-modifier-active {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.team-modifier-heading,
+.team-roster-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-family: var(--font-display);
+}
+
+.team-modifier-heading span,
+.team-roster-heading span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+.team-modifier-empty {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
 /* Sidebar feed & chat */
 .sidebar {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.team-roster-card {
+  padding: 14px;
+}
+
+.team-roster {
+  padding: 9px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.team-roster + .team-roster {
+  margin-top: 8px;
+}
+
+.team-roster-pink {
+  background: var(--pink-soft);
+}
+
+.team-roster-slate {
+  background: var(--slate-soft);
+}
+
+.team-roster-yours {
+  border-width: 3px;
+}
+
+.team-roster-active .team-roster-heading strong::after {
+  content: " •";
+  color: var(--green-dark);
+}
+
+.team-roster-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.team-roster-member {
+  padding: 4px 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.team-roster-member.offline {
+  opacity: 0.55;
+}
+
+.team-roster-member.empty {
+  color: var(--muted);
 }
 
 .feed-list {
@@ -1086,6 +1201,7 @@ select {
   .landing-grid,
   .landing-rules-strip,
   .teams-grid,
+  .team-modifier-grid,
   .game-layout,
   .pair-stage {
     grid-template-columns: 1fr;

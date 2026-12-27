@@ -12,8 +12,10 @@ export const RuleDraftScreen: React.FC<RuleDraftScreenProps> = ({
   onAction,
 }) => {
   const myTeam = room.youTeam === 'pink' ? room.pink : room.slate;
-  const otherTeam = room.youTeam === 'pink' ? room.slate : room.pink;
-  const otherLabel = room.youTeam === 'pink' ? 'Slate Team' : 'Pink Team';
+  const teams = [
+    { id: 'pink', label: 'Pink Team', view: room.pink },
+    { id: 'slate', label: 'Slate Team', view: room.slate },
+  ] as const;
 
   return (
     <div className="page-wrap">
@@ -30,23 +32,26 @@ export const RuleDraftScreen: React.FC<RuleDraftScreenProps> = ({
           <div>
             <div className="label">Sabotage Phase</div>
             <h2 className="landing-card-title" style={{ margin: 0, fontSize: '1.8rem' }}>
-              Pick 3 Evil Rule Cards for {otherLabel}!
+              Both teams pick 3 modifiers
             </h2>
             <p style={{ margin: '6px 0 0', fontWeight: 700, color: 'var(--muted)' }}>
-              These will be placed face-down on {otherLabel}&apos;s yellow board
-              spaces ({room.yellowSpaces.join(', ')}) and unlock as they advance.
+              Your team&apos;s picks are placed face-down on the opposing
+              team&apos;s yellow spaces ({room.yellowSpaces.join(', ')}). Both
+              teams pick at the same time, so each team will face modifiers.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <span className="pill" style={{ background: 'var(--yellow)' }}>
-              Picked {myTeam.draftPickCount}/3
-            </span>
-            <span className="pill">
-              {otherLabel}:{' '}
-              {otherTeam.draftLocked
-                ? 'Locked In!'
-                : `Picking (${otherTeam.draftPickCount}/3)`}
-            </span>
+          <div className="draft-team-status">
+            {teams.map(({ id, label, view }) => (
+              <span
+                key={id}
+                className={`pill ${room.youTeam === id ? 'draft-team-yours' : ''}`}
+              >
+                {label}{room.youTeam === id ? ' (you)' : ''}:{' '}
+                {view.draftLocked
+                  ? 'Locked'
+                  : `Picking ${view.draftPickCount}/3`}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -80,16 +85,16 @@ export const RuleDraftScreen: React.FC<RuleDraftScreenProps> = ({
           {!myTeam.draftLocked ? (
             <button
               type="button"
-              className="btn btn-pink btn-lg"
+              className={`btn btn-lg ${room.youTeam === 'pink' ? 'btn-pink' : 'btn-slate'}`}
               disabled={myTeam.draftPickCount !== 3}
               onClick={() => onAction({ type: 'lock_draft' })}
             >
               <Lock size={18} />
-              Lock In 3 Rules ({myTeam.draftPickCount}/3)
+              Lock In 3 Modifiers ({myTeam.draftPickCount}/3)
             </button>
           ) : (
             <div className="pill" style={{ background: 'var(--green)', color: '#fff', fontSize: '1rem', padding: '10px 18px' }}>
-              <Check size={18} /> Locked in! Waiting for {otherLabel}...
+              <Check size={18} /> Locked in! Waiting for the other team...
             </div>
           )}
 

@@ -5,6 +5,7 @@ import {
   GameSocket,
   getHostServerInfo,
   getSavedAddress,
+  getSavedDeviceId,
   getSavedName,
   getSavedToken,
   isTauriApp,
@@ -171,6 +172,7 @@ export const App: React.FC = () => {
         type: 'create_room',
         name,
         sessionToken: getSavedToken() || undefined,
+        deviceId: getSavedDeviceId(),
       });
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));
@@ -192,6 +194,7 @@ export const App: React.FC = () => {
         code,
         name,
         sessionToken: getSavedToken() || undefined,
+        deviceId: getSavedDeviceId(),
       });
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));

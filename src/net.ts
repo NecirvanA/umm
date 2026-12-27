@@ -145,6 +145,22 @@ export function saveToken(token: string) {
   }
 }
 
+export function getSavedDeviceId(): string {
+  try {
+    const saved = localStorage.getItem('umm_device_id');
+    if (saved) return saved;
+
+    const deviceId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem('umm_device_id', deviceId);
+    return deviceId;
+  } catch {
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
 export function getSavedName(): string {
   try {
     return localStorage.getItem('umm_player_name') || '';

@@ -68,10 +68,13 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [room.phase, room.role, room.youIsHost, room.bellCooldownRemainingMs, onAction]);
 
-  const activeTeamView = room.activeTeam === 'pink' ? room.pink : room.slate;
   const activeLabel = room.activeTeam === 'pink' ? 'Pink Team' : 'Slate Team';
   const describer = room.players.find((p) => p.id === room.currentDescriberId);
   const describerName = describer?.name || 'Describer';
+  const teamViews = [
+    { id: 'pink' as const, label: 'Pink Team', view: room.pink },
+    { id: 'slate' as const, label: 'Slate Team', view: room.slate },
+  ];
 
   const secsLeft = Math.ceil(room.remainingMs / 1000);
   const pct = Math.max(
@@ -338,31 +341,49 @@ export const GameScreen: React.FC<GameScreenProps> = ({
             </>
           )}
 
-          {/* Active Rules for the current describing team */}
+          {/* Modifiers are assigned to each team by the opposing team's draft. */}
           <div style={{ borderTop: '2.5px dashed #d6cab0', paddingTop: 14 }}>
             <div className="label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <AlertTriangle size={14} color="#ca8a04" />
-              Active Rule Cards on {activeLabel}
+              Team Modifiers
             </div>
-            <div className="rules-strip">
-              {activeTeamView.unlockedRules.map((rule) => (
-                <div key={rule.id} className="rule-chip">
-                  <div className="rule-chip-title">
-                    <span>{rule.title}</span>
-                    <span className="rule-cat" style={{ fontSize: '0.66rem' }}>
-                      {rule.category}
-                    </span>
+            <div className="team-modifier-grid">
+              {teamViews.map(({ id, label, view }) => (
+                <div
+                  key={id}
+                  className={`team-modifier-panel team-modifier-${id} ${
+                    room.activeTeam === id ? 'team-modifier-active' : ''
+                  }`}
+                >
+                  <div className="team-modifier-heading">
+                    <strong>{label}</strong>
+                    <span>{room.activeTeam === id ? 'On turn' : ''}</span>
                   </div>
-                  <div>{rule.description}</div>
-                </div>
-              ))}
-              {Array.from({ length: activeTeamView.lockedRuleCount }).map((_, i) => (
-                <div key={i} className="rule-chip rule-chip-locked">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <Lock size={14} />
-                    Face-down rule card (unlocks at space{' '}
-                    {room.yellowSpaces[activeTeamView.unlockedRules.length + i] ?? '?'})
-                  </span>
+                  <div className="rules-strip">
+                    {view.unlockedRules.map((rule) => (
+                      <div key={rule.id} className="rule-chip">
+                        <div className="rule-chip-title">
+                          <span>{rule.title}</span>
+                          <span className="rule-cat" style={{ fontSize: '0.66rem' }}>
+                            {rule.category}
+                          </span>
+                        </div>
+                        <div>{rule.description}</div>
+                      </div>
+                    ))}
+                    {Array.from({ length: view.lockedRuleCount }).map((_, i) => (
+                      <div key={i} className="rule-chip rule-chip-locked">
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <Lock size={14} />
+                          Hidden modifier (unlocks at space{' '}
+                          {room.yellowSpaces[view.unlockedRules.length + i] ?? '?'})
+                        </span>
+                      </div>
+                    ))}
+                    {view.unlockedRules.length === 0 && view.lockedRuleCount === 0 && (
+                      <div className="team-modifier-empty">No modifiers assigned.</div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -412,6 +433,47 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
         {/* Sidebar: Turn Log + Guess Chat */}
         <div className="sidebar">
+          <div className="card team-roster-card">
+            <div className="label">Teams &amp; Players</div>
+            {teamViews.map(({ id, label }) => {
+              const members = room.players.filter((player) => player.team === id);
+              return (
+                <div
+                  key={id}
+                  className={`team-roster team-roster-${id} ${
+                    room.youTeam === id ? 'team-roster-yours' : ''
+                  } ${room.activeTeam === id ? 'team-roster-active' : ''}`}
+                >
+                  <div className="team-roster-heading">
+                    <strong>{label}</strong>
+                    <span>
+                      {room.youTeam === id ? 'Your team' : ''}
+                      {room.activeTeam === id
+                        ? `${room.youTeam === id ? ' • ' : ''}On turn`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="team-roster-members">
+                    {members.map((player) => (
+                      <span
+                        key={player.id}
+                        className={`team-roster-member ${player.connected ? '' : 'offline'}`}
+                      >
+                        {player.name}
+                        {player.id === room.youId && ' (you)'}
+                        {player.id === room.currentDescriberId && ' • Describer'}
+                        {!player.connected && ' • Offline'}
+                      </span>
+                    ))}
+                    {members.length === 0 && (
+                      <span className="team-roster-member empty">No players</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
           <div className="card" style={{ padding: 14 }}>
             <div className="label">This Turn&apos;s Action</div>
             <div className="feed-list">
