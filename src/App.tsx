@@ -353,7 +353,7 @@ export const App: React.FC = () => {
                 className={`btn btn-red btn-lg hold-confirm-button ${
                   holdingLeave ? 'holding' : ''
                 }`}
-                aria-label="Hold to confirm leaving this room"
+                aria-label="I'm sure, hold to leave this room"
                 onPointerDown={(event) => {
                   if (event.button === 0) startLeaveHold();
                 }}
@@ -376,7 +376,7 @@ export const App: React.FC = () => {
                 }}
               >
                 <span>
-                  {holdingLeave ? 'Keep holding...' : 'Hold to confirm'}
+                  {holdingLeave ? 'Keep holding...' : "I'm sure"}
                 </span>
               </button>
               <button
