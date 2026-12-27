@@ -102,7 +102,6 @@ export interface TurnSummaryView {
 
 export interface RoomView {
   code: string;
-  isPublic: boolean;
   phase: Phase;
   settings: GameSettings;
   yellowSpaces: number[];

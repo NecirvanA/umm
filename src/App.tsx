@@ -209,30 +209,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleFindGame = async (name: string) => {
-    if (isTauriApp()) {
-      showError('Public matchmaking is available in the browser version.');
-      return;
-    }
-
-    sound.unlock();
-    saveName(name);
-    setBusy(true);
-    try {
-      const sock = createSocket();
-      await sock.connect(normalizeWsUrl(''));
-      sock.send({
-        type: 'find_public_game',
-        name,
-        sessionToken: getSavedToken() || undefined,
-        deviceId: getSavedDeviceId(),
-      });
-    } catch (err) {
-      showError(err instanceof Error ? err.message : String(err));
-      setBusy(false);
-    }
-  };
-
   const sendAction = useCallback((payload: Record<string, unknown>) => {
     sound.unlock();
     socketRef.current?.send(payload);
@@ -300,9 +276,7 @@ export const App: React.FC = () => {
           {room && (
             <>
               <span className="pill pill-code">{room.code}</span>
-              <span className={`pill ${room.isPublic ? 'pill-slate' : 'pill-code'}`}>
-                {room.isPublic ? 'Public Lobby' : 'Private Lobby'}
-              </span>
+              <span className="pill pill-code">Private Lobby</span>
               <span
                 className={`pill ${
                   room.youTeam === 'pink' ? 'pill-pink' : 'pill-slate'
@@ -409,7 +383,6 @@ export const App: React.FC = () => {
           busy={busy}
           onHost={handleHost}
           onJoin={handleJoin}
-          onFindGame={handleFindGame}
         />
       )}
 

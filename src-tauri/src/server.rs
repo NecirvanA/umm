@@ -1,5 +1,5 @@
 use crate::game::{
-    generate_room_code, now_ms, ClientIdentity, GameRoom, GameSettings, Phase, TeamId,
+    generate_room_code, now_ms, ClientIdentity, GameRoom, GameSettings, TeamId,
 };
 use axum::{
     extract::{
@@ -45,29 +45,18 @@ pub struct ClientConn {
 pub struct RoomHandle {
     pub room: GameRoom,
     pub clients: HashMap<String, ClientConn>,
-    pub is_public: bool,
 }
 
 impl RoomHandle {
     fn broadcast(&self) {
         for (player_id, conn) in &self.clients {
-            let mut view = self.room.view_for_player(player_id);
-            view.is_public = self.is_public;
+            let view = self.room.view_for_player(player_id);
             let msg = ServerMessage::State { room: view };
             if let Ok(json) = serde_json::to_string(&msg) {
                 let _ = conn.tx.send(Outbound::Text(json));
             }
         }
     }
-}
-
-fn find_public_room_code(rooms: &HashMap<String, RoomHandle>) -> Option<String> {
-    rooms
-        .iter()
-        .find(|(_, handle)| {
-            handle.is_public && handle.room.phase == Phase::Lobby && !handle.room.settings.lock_room
-        })
-        .map(|(code, _)| code.clone())
 }
 
 #[derive(Clone)]
@@ -139,15 +128,6 @@ enum ClientMessage {
         name: String,
         #[serde(rename = "preferredTeam")]
         preferred_team: Option<TeamId>,
-        #[serde(rename = "sessionToken")]
-        session_token: Option<String>,
-        #[serde(rename = "deviceId", default)]
-        device_id: Option<String>,
-        #[serde(default)]
-        fingerprint: Option<String>,
-    },
-    FindPublicGame {
-        name: String,
         #[serde(rename = "sessionToken")]
         session_token: Option<String>,
         #[serde(rename = "deviceId", default)]
@@ -477,7 +457,6 @@ async fn handle_socket(
                         let mut handle = RoomHandle {
                             room,
                             clients: HashMap::new(),
-                            is_public: false,
                         };
                         handle.clients.insert(
                             player_id.clone(),
@@ -573,114 +552,6 @@ async fn handle_socket(
                     }
                     Err(err) => {
                         send_json(&tx, &ServerMessage::Error { message: err });
-                    }
-                }
-            }
-            ClientMessage::FindPublicGame {
-                name,
-                session_token,
-                device_id,
-                fingerprint,
-            } => {
-                if let Err(err) = state.check_join_rate_limit(&client_ip).await {
-                    send_json(&tx, &ServerMessage::Error { message: err });
-                    continue;
-                }
-
-                if let Some((old_code, old_pid)) = joined.take() {
-                    leave_room(&state, &old_code, &old_pid, conn_id).await;
-                }
-
-                let identity = ClientIdentity {
-                    session_token,
-                    device_id,
-                    cookie_id: Some(cookie_id.clone()),
-                    fingerprint,
-                    client_ip: Some(client_ip.clone()),
-                };
-                let mut rooms = state.rooms.write().await;
-                if let Some(code) = find_public_room_code(&rooms) {
-                    let Some(handle) = rooms.get_mut(&code) else {
-                        send_json(
-                            &tx,
-                            &ServerMessage::Error {
-                                message: "That public lobby is no longer available.".to_string(),
-                            },
-                        );
-                        continue;
-                    };
-                    match handle.room.join_player(name, None, identity) {
-                        Ok((player_id, token, _)) => {
-                            if let Some(old_conn) = handle.clients.insert(
-                                player_id.clone(),
-                                ClientConn {
-                                    conn_id,
-                                    tx: tx.clone(),
-                                },
-                            ) {
-                                if old_conn.conn_id != conn_id {
-                                    send_json(
-                                        &old_conn.tx,
-                                        &ServerMessage::Replaced {
-                                            message:
-                                                "Your session was opened in another tab or window."
-                                                    .to_string(),
-                                        },
-                                    );
-                                    let _ = old_conn.tx.send(Outbound::Close);
-                                }
-                            }
-                            send_json(
-                                &tx,
-                                &ServerMessage::Joined {
-                                    code: code.clone(),
-                                    player_id: player_id.clone(),
-                                    session_token: token,
-                                },
-                            );
-                            handle.broadcast();
-                            joined = Some((code, player_id));
-                        }
-                        Err(err) => {
-                            send_json(&tx, &ServerMessage::Error { message: err });
-                        }
-                    }
-                } else {
-                    let mut code = generate_room_code();
-                    while rooms.contains_key(&code) {
-                        code = generate_room_code();
-                    }
-                    let mut room = GameRoom::new(code.clone());
-                    room.settings.allow_same_ip = true;
-                    match room.join_player(name, None, identity) {
-                        Ok((player_id, token, _)) => {
-                            let mut handle = RoomHandle {
-                                room,
-                                clients: HashMap::new(),
-                                is_public: true,
-                            };
-                            handle.clients.insert(
-                                player_id.clone(),
-                                ClientConn {
-                                    conn_id,
-                                    tx: tx.clone(),
-                                },
-                            );
-                            send_json(
-                                &tx,
-                                &ServerMessage::Joined {
-                                    code: code.clone(),
-                                    player_id: player_id.clone(),
-                                    session_token: token,
-                                },
-                            );
-                            handle.broadcast();
-                            rooms.insert(code.clone(), handle);
-                            joined = Some((code, player_id));
-                        }
-                        Err(err) => {
-                            send_json(&tx, &ServerMessage::Error { message: err });
-                        }
                     }
                 }
             }
@@ -942,31 +813,4 @@ pub async fn run_standalone_server(port: u16, static_dir: Option<PathBuf>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn room_handle(is_public: bool) -> RoomHandle {
-        RoomHandle {
-            room: GameRoom::new("ABCD".to_string()),
-            clients: HashMap::new(),
-            is_public,
-        }
-    }
-
-    #[test]
-    fn matchmaking_only_selects_open_public_lobbies() {
-        let mut rooms = HashMap::new();
-        rooms.insert("PRIV".to_string(), room_handle(false));
-
-        let mut locked = room_handle(true);
-        locked.room.settings.lock_room = true;
-        rooms.insert("LOCK".to_string(), locked);
-
-        let mut playing = room_handle(true);
-        playing.room.phase = Phase::TurnActive;
-        rooms.insert("PLAY".to_string(), playing);
-
-        rooms.insert("OPEN".to_string(), room_handle(true));
-
-        assert_eq!(find_public_room_code(&rooms).as_deref(), Some("OPEN"));
-    }
 }

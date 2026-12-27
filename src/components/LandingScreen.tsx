@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Globe, Link2, Search, Sparkles, Users, Wifi } from 'lucide-react';
+import { Bell, Globe, Link2, Sparkles, Users, Wifi } from 'lucide-react';
 import { isTauriApp } from '../net';
 
 interface LandingScreenProps {
@@ -9,7 +9,6 @@ interface LandingScreenProps {
   busy: boolean;
   onHost: (name: string, port: number) => void;
   onJoin: (name: string, address: string, code: string) => void;
-  onFindGame: (name: string) => void;
 }
 
 export const LandingScreen: React.FC<LandingScreenProps> = ({
@@ -19,7 +18,6 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
   busy,
   onHost,
   onJoin,
-  onFindGame,
 }) => {
   const [name, setName] = useState(initialName);
   const [port, setPort] = useState(7777);
@@ -66,29 +64,6 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-      </div>
-
-      <div className="card matchmaking-card">
-        <div>
-          <h2 className="landing-card-title">
-            <Search size={24} color="var(--orbit-accent)" />
-            Find a Public Game
-          </h2>
-          <p style={{ margin: 0, fontWeight: 700, color: 'var(--muted)' }}>
-            {desktop
-              ? 'Public matchmaking is available on the browser version.'
-              : 'Join an open lobby automatically, or start one if none are waiting.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-slate btn-lg"
-          disabled={!canHost || desktop}
-          onClick={() => onFindGame(name.trim())}
-        >
-          <Search size={20} />
-          {busy ? 'Finding a Game...' : 'Find Me a Game'}
-        </button>
       </div>
 
       {/* Join & Host (prioritize Join if arriving via invite link!) */}

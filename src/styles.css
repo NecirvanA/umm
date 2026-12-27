@@ -345,28 +345,6 @@ select {
   gap: 20px;
 }
 
-.matchmaking-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  background: var(--surface-alt);
-}
-
-.matchmaking-card .btn {
-  width: 100%;
-}
-
-@media (min-width: 700px) {
-  .matchmaking-card {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .matchmaking-card .btn {
-    width: auto;
-  }
-}
-
 .landing-card-title {
   font-family: var(--font-display);
   font-size: 1.45rem;

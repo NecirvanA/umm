@@ -163,9 +163,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               </button>
             </div>
             <div className="lobby-visibility-note">
-              {room.isPublic
-                ? 'Anyone using Find Me a Game can join this lobby.'
-                : 'Only people with this invite code or link can join.'}
+              Only people with this invite code or link can join.
             </div>
           </div>
 
