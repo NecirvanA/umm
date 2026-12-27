@@ -42,8 +42,8 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         </h1>
         <p className="hero-sub">
           Guide your crew to a surprise word pair before the clock runs out.
-          Keep your clues clear: the other crew listens for a verbal slip and
-          can ring in.
+          Don&apos;t say <strong>“umm” or “uh”</strong>: the other crew listens
+          for either and can ring in.
         </p>
       </div>
 
@@ -187,7 +187,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         </div>
         <div className="mini-step">
           <strong>2. Listen for a Slip</strong>
-          The rival crew can ring in when they hear a filler sound or a broken
+          The rival crew can ring in when they hear “umm,” “uh,” or a broken
           house rule.
         </div>
         <div className="mini-step">

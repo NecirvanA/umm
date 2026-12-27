@@ -1,8 +1,8 @@
 # Cue Clash
 
 A quick-fire word-clue game for friends. Give your crew clues to a surprise
-word pair while the clock ticks; the other crew listens for slips and can ring
-in. Create a room in your browser and share the invite link to play.
+word pair while the clock ticks; the other crew listens for “umm” or “uh” and
+can ring in. Create a room in your browser and share the invite link to play.
 
 ## Install and run
 

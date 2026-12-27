@@ -127,7 +127,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                 {room.role === 'bell' && (
                   <>
                     <Bell size={18} />
-                    BELL GUARD — LISTEN FOR A VERBAL SLIP!
+                    BELL GUARD — LISTEN FOR “UMM” OR “UH”!
                   </>
                 )}
               </div>
@@ -215,10 +215,10 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                 {room.role === 'describer'
                   ? 'You have ' +
                     room.settings.turnSeconds +
-                    ' seconds to guide your crew to both words. Keep filler sounds out of your clues!'
+                    ' seconds to guide your crew to both words. Don’t say “umm” or “uh” in your clues!'
                   : room.role === 'guesser'
                   ? 'Listen closely to your teammate and shout your guesses! Cards stay hidden for you.'
-                  : 'Get your finger on the bell! Ring it anytime you hear a filler sound or forbidden word.'}
+                  : 'Ring when you hear “umm” or “uh,” or when an active rule is broken.'}
               </p>
 
               <div className="action-bar">
@@ -284,7 +284,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
                         <EyeOff size={48} />
                       </div>
                       <div style={{ fontWeight: 900, marginTop: 8 }}>
-                        {room.role === 'guesser' ? 'CALL THE WORD!' : 'RING IN ON A SLIP!'}
+                        {room.role === 'guesser' ? 'CALL THE WORD!' : 'RING IF THEY SAY UMM OR UH!'}
                       </div>
                     </div>
                   </>

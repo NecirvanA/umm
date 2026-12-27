@@ -36,7 +36,7 @@ export const TurnSummaryModal: React.FC<TurnSummaryModalProps> = ({
           </div>
           <div className="stat-box" style={{ background: '#ffe2e2' }}>
             <div className="stat-num">{room.turnSummary.bellsRung}</div>
-            <div className="stat-lbl">Slips Called</div>
+            <div className="stat-lbl">Umm / Uh Calls</div>
           </div>
           <div className="stat-box" style={{ background: 'var(--yellow-soft)' }}>
             <div className="stat-num">{room.turnSummary.skips}</div>

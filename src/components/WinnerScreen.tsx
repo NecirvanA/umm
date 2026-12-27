@@ -97,7 +97,7 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({ room, onAction }) =>
                 {mostUmmed?.name || '—'}
               </div>
               <div className="stat-lbl">
-                Most Filler Slips ({mostUmmed?.stats.ummsCaught || 0})
+                Most Umm / Uh Slips ({mostUmmed?.stats.ummsCaught || 0})
               </div>
             </div>
           </div>

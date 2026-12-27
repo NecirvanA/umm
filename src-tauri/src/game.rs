@@ -1034,7 +1034,7 @@ impl GameRoom {
         let desc_name = self.describer_name().unwrap_or_else(|| "Describer".to_string());
         self.emit_event(
             "turn_start",
-            "Clock's running! Keep your clues clear.".to_string(),
+            "Clock's running! Don't say 'umm' or 'uh'!".to_string(),
             Some(format!("{} is describing!", desc_name)),
             Some(self.active_team),
             None,
