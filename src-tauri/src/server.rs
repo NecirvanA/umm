@@ -731,10 +731,7 @@ pub async fn start_embedded_server(
         .map_err(|e| format!("Failed to read bound address: {}", e))?
         .port();
 
-    let state = AppState {
-        rooms: Arc::new(RwLock::new(HashMap::new())),
-        port: actual_port,
-    };
+    let state = AppState::new(actual_port);
 
     let ticker_rooms = state.rooms.clone();
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
@@ -775,10 +772,7 @@ pub async fn run_standalone_server(port: u16, static_dir: Option<PathBuf>) -> Re
         .await
         .map_err(|e| format!("Failed to bind {}: {}", bind_addr, e))?;
 
-    let state = AppState {
-        rooms: Arc::new(RwLock::new(HashMap::new())),
-        port,
-    };
+    let state = AppState::new(port);
 
     let ticker_rooms = state.rooms.clone();
     tokio::spawn(async move {
